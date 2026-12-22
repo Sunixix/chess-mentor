@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chess Mentor · Анализ</title>
+    <link rel="icon" href="/icons/chess-knight.svg" />
+    <link rel="stylesheet" href="/theme/chessground.base.css" />
+    <link rel="stylesheet" href="/theme/chessground.brown.css" />
+    <link rel="stylesheet" href="/theme/chessground.cburnett.css" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong><i data-i="chess-knight"></i>Chess Mentor</strong
+        ><span id="online">Локальная доска</span
+        ><button id="library"><i data-i="book-marked"></i>Мои партии</button
+        ><button id="new" class="accent">
+          <i data-i="plus"></i>Новая партия
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <div class="bar">
+          <b id="status"></b>
+          <div>
+            <button id="clear" title="Убрать стрелки">
+              <i data-i="eraser"></i></button
+            ><button id="flip" title="Перевернуть доску (F)">
+              <i data-i="arrow-down-up"></i>
+            </button>
+          </div>
+        </div>
+        <div id="board"></div>
+        <div class="under">
+          <span>← → &nbsp; По ходам</span><span>F &nbsp; Перевернуть</span
+          ><span>ПКМ &nbsp; Стрелки</span>
+        </div>
+      </section>
+      <aside>
+        <article id="engine">
+          <div class="bar">
+            <b><i data-i="cpu"></i>Stockfish 17.1</b
+            ><button
+              role="switch"
+              aria-label="Анализ"
+              aria-checked="false"
+              id="toggle"
+            ></button>
+          </div>
+          <div id="lines">
+            Включи анализ, чтобы увидеть оценку и три продолжения.
+          </div>
+        </article>
+        <article id="history">
+          <div class="bar">
+            <b><i data-i="list-ordered"></i>Ходы</b
+            ><button id="save" title="Сохранить вариант">
+              <i data-i="bookmark-plus"></i>Сохранить
+            </button>
+          </div>
+          <div id="moves"></div>
+          <div id="controls">
+            <button id="first" title="Начало">
+              <i data-i="chevrons-left"></i></button
+            ><button id="prev" title="Назад">
+              <i data-i="chevron-left"></i></button
+            ><button id="next" title="Вперёд">
+              <i data-i="chevron-right"></i></button
+            ><button id="last" title="Конец">
+              <i data-i="chevrons-right"></i>
+            </button>
+          </div>
+        </article>
+        <div class="pair">
+          <button id="input"><i data-i="import"></i>Импорт</button
+          ><button id="output"><i data-i="share"></i>Экспорт</button>
+        </div>
+        <article id="coach">
+          <b><i data-i="messages-square"></i>Разбор с Codex</b>
+          <p>Сделай ход и спроси в чате «А если так?»</p>
+          <button id="copy"><i data-i="copy"></i>Скопировать позицию</button>
+        </article>
+      </aside>
+    </main>
+    <dialog>
+      <form method="dialog">
+        <div class="bar">
+          <b id="title"></b
+          ><button aria-label="Закрыть" value="cancel" formnovalidate>✕</button>
+        </div>
+        <div id="body"></div>
+        <button class="accent" id="ok" value="ok">Готово</button>
+      </form>
+    </dialog>
+    <div id="toast" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

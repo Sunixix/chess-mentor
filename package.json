@@ -1,0 +1,29 @@
+{
+  "name": "chess-mentor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "mcp": "node mcp.js",
+    "connect": "node connect.js",
+    "test:ui": "node ui-check.js"
+  },
+  "dependencies": {
+    "@lichess-org/chessground": "^10.5.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "chess.js": "^1.4.0",
+    "lucide-static": "^1.95.0",
+    "stockfish": "17.1.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
