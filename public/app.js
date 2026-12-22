@@ -262,13 +262,13 @@ $("save").onclick = async () => {
     )
   ) {
     store(document.querySelector("input").value);
-    toast("Сохранено в этом браузере");
+    toast("Вариант сохранён");
   }
 };
 $("library").onclick = () => {
   modal(
     "Мои партии",
-    "<p>Варианты в этом браузере. При разветвлении предыдущая линия сохраняется автоматически.</p>",
+    "<p>Локальные варианты. При разветвлении предыдущая линия сохраняется автоматически.</p>",
   );
   for (const item of library())
     $("body").append(
@@ -341,6 +341,17 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     $(id).click();
   }
+});
+window.mentor?.onAction((action, text) => {
+  if (dialog.open || busy || !state) return toast("Заверши текущее действие");
+  if (action === "importFile") {
+    change(
+      "import",
+      text.split(/\s/)[0].split("/").length === 8
+        ? { fen: text }
+        : { pgn: text },
+    );
+  } else $(action)?.click();
 });
 sync();
 setInterval(sync, 1000);

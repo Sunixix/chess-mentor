@@ -13,6 +13,7 @@ export function analyse(fen, depth = 14, signal) {
   if (game.isGameOver()) return Promise.resolve([]);
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [engine], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
       windowsHide: true,
       stdio: ["pipe", "pipe", "ignore"],
     });

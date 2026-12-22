@@ -1,0 +1,32 @@
+appId: io.github.sunixix.chessmentor
+productName: Chess Mentor
+asar: false
+npmRebuild: false
+icon: icon.png
+files:
+  - desktop.js
+  - preload.cjs
+  - public/**
+  - server.js
+  - engine.js
+  - mcp.js
+  - LICENSE
+  - icon.png
+  - "!node_modules/stockfish/src/!(*lite-single-03e3232.*)"
+  - "!node_modules/stockfish/examples/**"
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+mac:
+  target: dmg
+linux:
+  target: AppImage
+  category: Game
+
+toolsets:
+  winCodeSign: '1.1.0'
+  nsis: '1.2.1'

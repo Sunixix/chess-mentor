@@ -102,7 +102,7 @@ const assets = {
   "/theme/": "node_modules/@lichess-org/chessground/assets/",
   "/icons/": "node_modules/lucide-static/icons/",
 };
-const server = createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
     "Content-Security-Policy",

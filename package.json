@@ -1,10 +1,15 @@
 {
   "name": "chess-mentor",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "main": "desktop.js",
+  "description": "Chess Mentor — offline analysis with Stockfish and Codex MCP",
+  "author": "Sunixix",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
+    "desktop": "electron .",
+    "dist": "electron-builder",
     "start": "node server.js",
     "test": "node --test",
     "mcp": "node mcp.js",
@@ -20,10 +25,12 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   }
 }
