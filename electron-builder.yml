@@ -29,4 +29,3 @@ linux:
 
 toolsets:
   winCodeSign: '1.1.0'
-  nsis: '1.2.1'

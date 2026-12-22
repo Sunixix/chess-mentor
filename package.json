@@ -2,7 +2,7 @@
   "name": "chess-mentor",
   "version": "1.1.0",
   "main": "desktop.js",
-  "description": "Chess Mentor — offline analysis with Stockfish and Codex MCP",
+  "description": "Chess Mentor - offline analysis with Stockfish and Codex MCP",
   "author": "Sunixix",
   "private": true,
   "type": "module",
