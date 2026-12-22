@@ -1,19 +1,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-const server = new McpServer({ name: "chess-mentor", version: "1.0.0" });
-const base = "http://127.0.0.1:" + (process.env.CHESS_PORT || 37841);
+const server = new McpServer({ name: "chess-mentor", version: "1.2.0" });
+const base = "http://127.0.0.1:" + (process.env.CHESS_PORT || 37842);
 async function request(path, data) {
-  const res = await fetch(
-    base + path,
-    data
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        }
-      : {},
-  );
+  const res = await fetch(base + path, {
+    method: data ? "POST" : "GET",
+    headers: { "X-Chess-Mentor": "mcp", "Content-Type": "application/json" },
+    body: data ? JSON.stringify(data) : undefined,
+  });
   const body = await res.json();
   if (!res.ok) throw Error(body.error || "Chess Mentor error");
   return body;
@@ -32,7 +27,7 @@ function tool(name, description, schema, fn) {
             type: "text",
             text:
               e.message === "fetch failed"
-                ? "Запусти Chess Mentor на " + base
+                ? "Открой приложение Chess Mentor"
                 : e.message,
           },
         ],

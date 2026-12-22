@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { createBoard, base } from "../server.js";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,15 +9,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 test("Local board, engine and MCP", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "mentor-"));
-  const env = { ...process.env, CHESS_PORT: "37849", CHESS_DATA: dir };
-  const child = spawn(process.execPath, ["server.js"], { env });
+  const { server, renderer } = createBoard(dir);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const port = String(server.address().port);
+  const env = { ...process.env, CHESS_PORT: port };
   const client = new Client({ name: "test", version: "1" });
   t.after(async () => {
     await client.close();
-    child.kill();
+    server.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  await once(child.stdout, "data");
+
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
@@ -30,11 +33,19 @@ test("Local board, engine and MCP", async (t) => {
     if (result.isError) throw Error(result.content[0].text);
     return JSON.parse(result.content[0].text);
   };
-  const url = "http://127.0.0.1:37849";
+  const url = "http://127.0.0.1:" + port;
+  assert.equal((await fetch(url + "/")).status, 403);
+  assert.equal((await fetch(url + "/state")).status, 403);
+  assert.equal(
+    (await fetch(url + "/", { headers: { "X-Chess-Mentor": "mcp" } })).status,
+    404,
+  );
+  assert.equal((await renderer(new Request(base + "/"))).status, 200);
+
   assert.equal(
     (
       await fetch(url + "/state", {
-        headers: { origin: "https://example.com" },
+        headers: { "X-Chess-Mentor": "mcp", origin: "https://example.com" },
       })
     ).status,
     403,

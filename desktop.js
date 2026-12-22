@@ -1,14 +1,21 @@
-import { app, BrowserWindow, Menu, dialog, clipboard } from "electron";
+import {
+  protocol,
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  clipboard,
+} from "electron";
 import { join } from "node:path";
 import { readFile, writeFile, stat } from "node:fs/promises";
 import { once } from "node:events";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 app.setName("Chess Mentor");
-const port = "37842",
-  base = "http://127.0.0.1:" + port;
+import { createBoard, base, port } from "./server.js";
+let board;
 const root = app.getAppPath();
-const env = { ELECTRON_RUN_AS_NODE: "1", CHESS_PORT: port };
+const env = { ELECTRON_RUN_AS_NODE: "1", CHESS_PORT: String(port) };
 const bridge = join(root, "mcp.js");
 const config = { command: process.execPath, args: [bridge], env };
 let win;
@@ -79,7 +86,7 @@ async function fileAction(save) {
         defaultPath: "Chess Mentor.pgn",
       });
       if (!filePath) return;
-      const s = await (await fetch(base + "/state")).json();
+      const s = board.current();
       await writeFile(
         filePath,
         /\.fen$/i.test(filePath) ? s.fen : s.pgn,
@@ -169,10 +176,10 @@ function menu() {
 }
 async function start() {
   await app.whenReady();
-  process.env.CHESS_PORT = port;
-  process.env.CHESS_DATA = join(app.getPath("userData"), "board");
-  const { server } = await import("./server.js");
-  if (!server.listening) await once(server, "listening");
+  board = createBoard(join(app.getPath("userData"), "board"));
+  board.server.listen(port, "127.0.0.1");
+  await once(board.server, "listening");
+  protocol.handle("http", board.renderer);
   win = new BrowserWindow({
     width: 1250,
     height: 910,

@@ -17,6 +17,12 @@ try {
   const page = await app.firstWindow({ timeout: 15000 });
   page.on("pageerror", (err) => console.error(err.message));
   await page.waitForSelector("cg-board", { timeout: 6000 });
+  assert.equal((await fetch("http://127.0.0.1:37842/")).status, 403);
+  await page.waitForFunction(
+    () => document.getElementById("status").textContent.includes("Ход"),
+    null,
+    { timeout: 5000 },
+  );
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].webContents.send(
       "board-action",
