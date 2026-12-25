@@ -8,13 +8,24 @@ files:
   - preload.cjs
   - public/**
   - server.js
+  - board-core.js
+  - mentor-tools.js
+  - library.js
+  - openings.js
+  - opening-names.js
+  - openings.json
   - engine.js
+  - uci.js
   - mcp.js
   - LICENSE
   - icon.png
   - "!node_modules/stockfish/src/!(*lite-single-03e3232.*)"
   - "!node_modules/stockfish/examples/**"
+  - "!node_modules/lucide-static/dist/**"
+  - "!node_modules/lucide-static/font/**"
+  - "!node_modules/lucide-static/{icon-nodes.json,sprite.svg,tags.json,rollup.config.mjs,tsconfig.json}"
 win:
+  electronLanguages: [ru, en-US]
   target: nsis
 nsis:
   oneClick: false

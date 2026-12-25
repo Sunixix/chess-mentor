@@ -1,18 +1,21 @@
 {
   "name": "chess-mentor",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "main": "desktop.js",
-  "description": "Chess Mentor - offline analysis with Stockfish and Codex MCP",
+  "description": "Offline chess analysis for Windows with Tauri, Stockfish Lite and MCP",
   "author": "Sunixix",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "start": "electron .",
-    "desktop": "electron .",
-    "dist": "electron-builder",
+    "start": "npm run build:tauri && src-tauri\\target\\release\\chess-mentor.exe",
+    "desktop": "npm start",
+    "dist": "npm run build:tauri && npx --yes @tauri-apps/cli@2.13.1 bundle --ci --bundles nsis",
     "test": "node --test",
-    "test:desktop": "node desktop-check.js"
+    "test:desktop": "npm run test:tauri",
+    "build:tauri": "node scripts/prepare-tauri.js && cargo build --locked --release --manifest-path src-tauri/Cargo.toml",
+    "test:tauri": "node desktop-check.js --tauri",
+    "test:transition": "node scripts/check-transition.js"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",

@@ -5,15 +5,41 @@ import {
   Menu,
   dialog,
   clipboard,
+  ipcMain,
+  shell,
 } from "electron";
 import { join } from "node:path";
-import { readFile, writeFile, stat } from "node:fs/promises";
+import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import { once } from "node:events";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 app.setName("Chess Mentor");
 import { createBoard, base, port } from "./server.js";
+import { createLibrary } from "./library.js";
 let board;
+function registerLibrary() {
+  const library = createLibrary(join(app.getPath("userData"), "library"));
+  ipcMain.handle("library:list", async () => ({
+    games: await library.files("games"),
+    positions: await library.files("positions"),
+  }));
+  ipcMain.handle("library:folder", async (_, kind) => {
+    const dir = library.folder(kind);
+    await mkdir(dir, { recursive: true });
+    const error = await shell.openPath(dir);
+    if (error) throw Error(error);
+  });
+  ipcMain.handle("library:save", (_, kind, name, version) => {
+    const state = board.current();
+    if (state.version !== version) throw Error("Позиция изменилась");
+    return library.save(kind, name, state);
+  });
+  ipcMain.handle("library:contains", () => library.contains(board.current()));
+  ipcMain.handle("library:open", async (_, kind, id, version) => {
+    const item = await library.read(kind, id);
+    return board.restore(item, version);
+  });
+}
 const root = app.getAppPath();
 const env = { ELECTRON_RUN_AS_NODE: "1", CHESS_PORT: String(port) };
 const bridge = join(root, "mcp.js");
@@ -55,7 +81,7 @@ async function connect() {
     await notify(
       "Не удалось запустить Codex CLI",
       e.message +
-        "\nВ меню Codex можно скопировать настройки MCP для ручного подключения.",
+        "\nВ меню MCP можно скопировать настройки MCP для ручного подключения.",
     );
   }
 }
@@ -131,8 +157,9 @@ function menu() {
             accelerator: "CmdOrCtrl+Shift+S",
             click: () => fileAction(true),
           },
-          action("Сохранить вариант", "CmdOrCtrl+S", "save"),
-          action("Мои партии", "CmdOrCtrl+L", "library"),
+          action("Сохранить партию…", "CmdOrCtrl+S", "save"),
+          action("Сохранить позицию…", "CmdOrCtrl+Alt+S", "save-position"),
+          action("Библиотека", "CmdOrCtrl+L", "library"),
           { type: "separator" },
           { label: "Выйти", role: "quit" },
         ],
@@ -164,10 +191,26 @@ function menu() {
         ],
       },
       {
-        label: "Codex",
+        label: "MCP",
         submenu: [
-          { label: "Подключить MCP…", click: connect },
-          { label: "Скопировать настройки MCP", click: copyConfig },
+          { label: "Подключить Codex…", click: connect },
+          { label: "Скопировать TOML для Codex", click: copyConfig },
+          {
+            label: "Скопировать JSON для других клиентов",
+            click: () => {
+              clipboard.writeText(
+                JSON.stringify(
+                  { mcpServers: { "chess-mentor": config } },
+                  null,
+                  2,
+                ),
+              );
+              notify(
+                "Настройки MCP скопированы",
+                "Для клиентов с локальным stdio. Если уже есть раздел mcpServers, добавь в него только запись chess-mentor.",
+              );
+            },
+          },
           action("Скопировать позицию", "CmdOrCtrl+Shift+C", "copy"),
         ],
       },
@@ -177,6 +220,7 @@ function menu() {
 async function start() {
   await app.whenReady();
   board = createBoard(join(app.getPath("userData"), "board"));
+  registerLibrary();
   board.server.listen(port, "127.0.0.1");
   await once(board.server, "listening");
   protocol.handle("http", board.renderer);

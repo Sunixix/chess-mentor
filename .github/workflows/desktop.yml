@@ -1,15 +1,11 @@
-name: Build Chess Mentor
+name: Build Chess Mentor for Windows
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  tauri:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,15 +13,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run dist -- --publish never
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm test
+      - run: npm run dist
+      - run: ./scripts/portable-tauri.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: chess-mentor-${{ matrix.os }}
+          name: chess-mentor-tauri-win64
           if-no-files-found: error
           path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.AppImage
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            dist/Chess-Mentor-Tauri-*-win64.zip

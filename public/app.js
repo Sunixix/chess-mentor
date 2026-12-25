@@ -1,3 +1,4 @@
+import { scoreText, review } from "./evaluation.js";
 import { Chessground } from "/cg/chessground.js";
 import { Chess } from "/chess.js";
 const $ = (id) => document.getElementById(id);
@@ -5,6 +6,7 @@ for (const i of document.querySelectorAll("i"))
   i.style.setProperty("--icon", "url(/icons/" + i.dataset.i + ".svg)");
 let state,
   board,
+  meter = localStorage.getItem("meter") === "true",
   enabled = false,
   busy = false,
   analysis,
@@ -36,6 +38,7 @@ function modal(title, html, ok) {
   );
 }
 async function request(path, data, signal) {
+  if (window.mentor?.request) return window.mentor.request(path, data, signal);
   const res = await fetch(path, {
     signal,
     ...(data
@@ -56,45 +59,65 @@ async function sync() {
   try {
     const s = await request("/state");
     if (busy || old !== state) return;
-    $("online").textContent = "Локальная доска";
+    $("online").textContent = window.mentor?.request
+      ? "WebView2"
+      : "Локальная доска";
     if (state?.version !== s.version) render(s);
   } catch (e) {
     $("online").textContent = "Нет связи с сервером";
     if (!state) toast(e.message);
   }
 }
-const library = () => JSON.parse(localStorage.getItem("games") || "[]");
-function store(name) {
-  const games = library();
-  games.unshift({
-    name,
-    start: state.start,
-    moves: state.moves,
-    index: state.index,
-  });
-  localStorage.setItem("games", JSON.stringify(games));
+function oldGames() {
+  try {
+    const items = JSON.parse(localStorage.getItem("games") || "[]");
+    return items.filter((item) => typeof item?.name === "string");
+  } catch {
+    return [];
+  }
 }
 async function change(type, params = {}) {
   if (busy || !state) return;
   busy = true;
   try {
     if (
-      state.moves.length &&
-      (type === "import" ||
-        (type === "move" && state.index < state.moves.length))
+      ["import", "restore", "open"].includes(type) &&
+      (state.nodes.length > 1 || state.start !== new Chess().fen())
     ) {
-      store(
-        "Авто · " +
-          state.moves.slice(-4).join(" ") +
-          " · " +
-          new Date().toLocaleString("ru"),
-      );
+      const saved =
+        (await window.mentor.contains().catch(() => false)) ||
+        oldGames().some(
+          (item) =>
+            item.start === state.start &&
+            item.nodes &&
+            JSON.stringify(item.nodes) === JSON.stringify(state.nodes),
+        );
+      if (
+        !saved &&
+        !(await modal(
+          "Заменить текущую партию?",
+          "<p>Несохранённые варианты будут потеряны. Чтобы оставить их, закрой это окно и нажми «Сохранить партию».</p>",
+          "Заменить",
+        ))
+      )
+        return;
     }
-    render(
-      await request("/change", { type, ...params, version: state.version }),
-    );
+    const next =
+      type === "open"
+        ? await window.mentor.open(
+            params.entry.kind,
+            params.entry.id,
+            state.version,
+          )
+        : await request("/change", { type, ...params, version: state.version });
+    render(next);
+    return true;
   } catch (e) {
-    toast(e.message);
+    toast(
+      type === "open"
+        ? "Не удалось открыть запись. Проверь файл и повтори попытку."
+        : e.message,
+    );
     render(state);
   } finally {
     busy = false;
@@ -124,7 +147,17 @@ async function play(from, to) {
   }
   change("move", { move: { from, to, promotion } });
 }
+const reviews = new Map();
 function render(s) {
+  if (
+    state?.start !== s.start ||
+    state.nodes.length > s.nodes.length ||
+    state.nodes.some(
+      (node, i) =>
+        node && (node[0] !== s.nodes[i][0] || node[1] !== s.nodes[i][1]),
+    )
+  )
+    reviews.clear();
   state = s;
   const game = new Chess(s.fen),
     last = s.before ? new Chess(s.before).move(s.last) : null;
@@ -162,66 +195,254 @@ function render(s) {
         : "Ничья"
     : (turn === "white" ? "Ход белых" : "Ход чёрных") +
       (game.inCheck() ? " · Шах" : "");
-  const list = $("moves");
-  list.replaceChildren();
-  if (!s.moves.length) list.innerHTML = "<p>Сделай первый ход на доске</p>";
-  const offset = s.start.split(" ")[1] === "b" ? 1 : 0;
-  let row;
-  s.moves.forEach((move, i) => {
-    if (!row || (i + offset) % 2 === 0) {
-      row = document.createElement("div");
-      row.append(
-        Number(s.start.split(" ")[5]) + Math.floor((i + offset) / 2) + ".",
-      );
-      if (i === 0 && offset) row.append(document.createElement("span"));
-      list.append(row);
-    }
-    const b = button(move, () => go(i + 1));
-    b.className = i + 1 === s.index ? "active" : i >= s.index ? "future" : "";
-    row.append(b);
-  });
-  const active = list.querySelector(".active");
-  list.scrollTop = active
-    ? active.offsetTop - list.offsetTop - list.clientHeight / 2
-    : 0;
+  renderOpening(s);
+  renderTree(s);
   $("prev").disabled = $("first").disabled = !s.index;
   $("next").disabled = $("last").disabled = s.index === s.moves.length;
   evaluatePosition();
 }
+function openingTitle(entry) {
+  return entry.title ?? entry.name;
+}
+function renderOpening({ opening, inBook }) {
+  const title = opening
+    ? openingTitle(opening)
+    : inBook
+      ? "Продолжения и поиск"
+      : "Поиск по справочнику";
+  const label = opening?.exact ? "Дебют" : opening ? "Ранее" : "Дебюты";
+  $("book-status").textContent =
+    label +
+    (opening ? " · " + opening.eco : "") +
+    (inBook ? "" : " · Вне книги");
+  $("book-title").textContent = title;
+  $("book").title = title + " — открыть справочник";
+}
+$("book").onclick = async () => {
+  if (!state || busy) return;
+  const { version, opening, start } = state;
+  const fromStart = start === new Chess().fen();
+  let selected,
+    sequence = 0;
+  const closed = modal(
+    "Справочник дебютов",
+    `
+    <input id="book-query" type="search" maxlength="100" aria-label="Поиск дебютов" placeholder="Например, Найдорф, Queen’s Gambit или D20" autofocus>
+    <div id="book-info"></div>
+    <div id="book-results"></div>
+    <p class="credit">Источник · Lichess chess-openings · CC0</p>`,
+  );
+  const query = $("book-query"),
+    info = $("book-info"),
+    results = $("book-results");
+  function entry(heading, note, action) {
+    const row = button("", () => {
+      selected = action;
+      dialog.close();
+    });
+    const label = document.createElement("b"),
+      text = document.createElement("span");
+    label.textContent = heading;
+    text.textContent = note;
+    row.append(label, text);
+    results.append(row);
+  }
+  async function load(offset = 0) {
+    const token = ++sequence;
+    const value = query.value.trim();
+    if (!offset) results.replaceChildren();
+    info.textContent = "Поиск…";
+    try {
+      const data = await request(
+        "/book",
+        value
+          ? { view: "search", query: value, limit: 12, offset }
+          : { view: "moves", limit: 20, version },
+      );
+      if (token !== sequence || !dialog.open) return;
+      if (value) {
+        info.textContent = data.total
+          ? "Найдено " +
+            data.total +
+            " · " +
+            (fromStart
+              ? "Выбери линию, чтобы добавить её в дерево."
+              : "Линия начнётся с исходной расстановки.")
+          : "Совпадений нет. Попробуй код ECO или английское название.";
+        for (const row of data.results)
+          entry(row.eco + " · " + openingTitle(row), row.pgn, {
+            type: fromStart ? "bookLine" : "import",
+            params: { pgn: row.pgn },
+          });
+        const next = offset + data.results.length;
+        if (next < data.total) {
+          const more = button("Показать ещё", () => {
+            more.remove();
+            load(next);
+          });
+          results.append(more);
+        }
+      } else {
+        const name = opening
+          ? (opening.exact ? "" : "Последний известный дебют · ") +
+            opening.eco +
+            " · " +
+            openingTitle(opening)
+          : "";
+        info.textContent = [
+          name,
+          data.total
+            ? "Выбери ход, чтобы сыграть его на доске. Выше показаны ходы с большим числом вариантов в справочнике."
+            : data.inBook
+              ? "В справочнике нет продолжений."
+              : "Позиции нет в справочнике. Попробуй поиск по названию.",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        for (const row of data.moves) {
+          const title = row.name
+            ? openingTitle(row)
+            : "Продолжение без названия";
+          entry(row.move + (row.eco ? " · " + row.eco : ""), title, {
+            type: "move",
+            params: { move: row.move },
+          });
+        }
+      }
+    } catch (e) {
+      if (token === sequence) info.textContent = e.message;
+    }
+  }
+  query.oninput = () => load();
+  query.onkeydown = (e) => {
+    if (e.key === "Enter") e.preventDefault();
+  };
+  load();
+  await closed;
+  if (!selected) return;
+  if (version !== state.version)
+    return toast("Доска изменилась. Открой справочник заново.");
+  await change(selected.type, selected.params);
+};
+function showReview(b, result) {
+  if (!result || !b) return;
+  b.title = result.text;
+  b.dataset.level = result.level;
+}
+function renderTree(s) {
+  const list = $("moves");
+  list.replaceChildren();
+  if (s.nodes.length === 1)
+    list.innerHTML = "<p>Сделай первый ход на доске</p>";
+  const children = s.nodes.map(() => []);
+  s.nodes.forEach((node, id) => {
+    if (node) children[node[0]].push(id);
+  });
+  const [, color, , , , number] = s.start.split(" ");
+  function draw(parent, depth, container) {
+    while (children[parent].length) {
+      const options = children[parent];
+      if (options.length > 1) {
+        for (const id of options) {
+          const branch = document.createElement("div");
+          branch.className = "branch";
+          if (s.path[depth] === id) branch.classList.add("selected");
+          container.append(branch);
+          addMove(id, depth, branch);
+          draw(id, depth + 1, branch);
+        }
+        return;
+      }
+      parent = options[0];
+      addMove(parent, depth++, container);
+    }
+  }
+  function addMove(id, depth, container) {
+    const ply = depth + Number(color === "b");
+    const onPath = s.path[depth] === id;
+    const b = button(s.nodes[id][1], () =>
+      onPath ? go(depth + 1) : change("select", { node: id }),
+    );
+    const prefix = document.createElement("small");
+    prefix.textContent = +number + Math.floor(ply / 2) + (ply % 2 ? "…" : ".");
+    b.prepend(prefix);
+    if (onPath)
+      b.className =
+        depth + 1 === s.index ? "active" : depth >= s.index ? "future" : "";
+    showReview(b, reviews.get(id));
+    container.append(b);
+  }
+  draw(0, 0, list);
+  const active = list.querySelector(".active");
+  list.scrollTop = active ? active.offsetTop - list.clientHeight / 2 : 0;
+}
+function displayScore(line) {
+  const value = line?.whiteScore ?? 0;
+  const percent =
+    line?.unit === "mate"
+      ? value > 0
+        ? 100
+        : 0
+      : 50 + 49 * Math.tanh(value / 500);
+  $("fill").style.height = percent + "%";
+  $("score").textContent = line ? scoreText(line) : "…";
+  $("score").classList.toggle("black", value < 0);
+  $("meter").title = line
+    ? "Оценка за белых " + scoreText(line)
+    : "Расчёт оценки";
+}
+$("meter-toggle").onclick = () => {
+  meter = !meter;
+  localStorage.setItem("meter", String(meter));
+  evaluatePosition();
+};
 function evaluatePosition() {
   clearTimeout(timer);
   analysis?.abort();
   $("toggle").setAttribute("aria-checked", enabled);
-  const box = $("lines");
-  if (!enabled) {
-    box.textContent = "Включи анализ, чтобы увидеть оценку и три продолжения.";
-    return;
+  $("meter-toggle").setAttribute("aria-pressed", meter);
+  $("meter").hidden = !meter;
+  const box = $("lines"),
+    verdict = $("review");
+  verdict.hidden = true;
+  box.textContent = !enabled
+    ? "Включи анализ для оценки хода и трёх продолжений."
+    : state.over
+      ? $("status").textContent
+      : "Расчёт вариантов…";
+  if (!enabled && !meter) return;
+  const s = state;
+  const mate = s.over && new Chess(s.fen).isCheckmate();
+  const terminal = s.over
+    ? {
+        unit: mate ? "mate" : "cp",
+        whiteScore: mate ? (s.turn === "w" ? -1 : 1) : 0,
+      }
+    : null;
+  displayScore(terminal);
+  if (terminal?.unit === "mate") {
+    $("score").textContent = "#";
+    $("meter").title = $("status").textContent;
   }
-  if (state.over) {
-    box.textContent = $("status").textContent;
-    return;
-  }
-  box.textContent = "Расчёт вариантов…";
   analysis = new AbortController();
   const { signal } = analysis;
+  const run = async (previous) =>
+    (await request("/analysis", { version: s.version, previous }, signal))
+      .lines;
   timer = setTimeout(async () => {
     try {
-      const { lines } = await request(
-        "/analysis",
-        { version: state.version },
-        signal,
-      );
+      const lines = terminal ? [] : await run(false);
       if (signal.aborted) return;
-      box.replaceChildren();
+      const current = terminal ?? lines[0];
+      if (!current) throw Error("Нет оценки");
+      if (!terminal) displayScore(current);
+      if (!enabled) return;
+      if (!terminal) box.replaceChildren();
       for (const line of lines) {
         const b = button("", () => change("move", { move: line.moves[0] }));
         const score = document.createElement("em"),
           moves = document.createElement("span");
-        score.textContent =
-          (line.whiteScore > 0 ? "+" : "") +
-          (line.unit === "cp"
-            ? (line.whiteScore / 100).toFixed(2)
-            : "#" + line.whiteScore);
+        score.textContent = scoreText(line);
         moves.textContent = line.moves.join(" ");
         b.title =
           "Сыграть " +
@@ -233,10 +454,37 @@ function evaluatePosition() {
         b.append(score, moves);
         box.append(b);
       }
+      if (!s.before) return;
+      verdict.hidden = false;
+      verdict.dataset.level = "";
+      verdict.textContent = "Проверка хода " + s.last + "…";
+      const [prior] = await run(true);
+      if (signal.aborted) return;
+      if (!prior) {
+        verdict.hidden = true;
+        return;
+      }
+      const result = review(prior, current, s.last, s.turn);
+      reviews.set(s.path[s.index - 1], result);
+      showReview($("moves").querySelector(".active"), result);
+      verdict.textContent = s.last + " · " + result.text;
+      verdict.dataset.level = result.level;
+      verdict.title =
+        "До хода " +
+        scoreText(prior) +
+        " → " +
+        (terminal ? $("status").textContent : scoreText(current)) +
+        ". Потеря в пешках по оценке Stockfish.";
     } catch (e) {
-      if (!signal.aborted) box.textContent = e.message;
+      if (!signal.aborted) {
+        if (!verdict.hidden) verdict.textContent = e.message;
+        else {
+          box.textContent = e.message;
+          $("score").textContent = "?";
+        }
+      }
     }
-  }, 350);
+  }, 250);
 }
 function go(index) {
   if (index >= 0 && index <= state.moves.length && index !== state.index)
@@ -250,36 +498,138 @@ $("toggle").onclick = () => {
   enabled = !enabled;
   evaluatePosition();
 };
-$("flip").onclick = () => board.toggleOrientation();
+$("flip").onclick = () => {
+  board.toggleOrientation();
+  $("meter").classList.toggle("flipped");
+};
 $("clear").onclick = () => change("mark", { marks: [] });
 $("new").onclick = () => change("import");
-$("save").onclick = async () => {
-  if (
-    await modal(
-      "Сохранить вариант",
-      '<input required maxlength="100" placeholder="Название варианта" autofocus>',
-      "Сохранить",
-    )
-  ) {
-    store(document.querySelector("input").value);
-    toast("Вариант сохранён");
+let category = "games",
+  collection,
+  loadId = 0;
+async function saveItem(kind) {
+  if (!state || busy) return;
+  const game = kind === "games";
+  const version = state.version;
+  const confirmed = await modal(
+    game ? "Сохранить партию" : "Сохранить позицию",
+    "<p>" +
+      (game
+        ? "Все ветки и выбранный ход попадут в «Мои партии»."
+        : "В «Позициях» сохранится текущая позиция в формате FEN без истории ходов.") +
+      '</p><input required maxlength="100" pattern=".*\\S.*" aria-label="Название" placeholder="Название" autofocus>',
+    "Сохранить",
+  );
+  if (!confirmed) return;
+  try {
+    const { name } = await window.mentor.save(
+      kind,
+      $("body").querySelector("input").value,
+      version,
+    );
+    category = kind;
+    toast((game ? "Партия сохранена" : "Позиция сохранена") + " · " + name);
+  } catch (e) {
+    toast(
+      e.message.includes("Позиция изменилась")
+        ? "Позиция изменилась. Повтори сохранение."
+        : "Не удалось сохранить. Проверь доступ к папке.",
+    );
+  }
+}
+$("save").onclick = () => saveItem("games");
+$("save-position").onclick = () => saveItem("positions");
+function showCollection(open) {
+  $("workspace").hidden = $("actions").hidden = open;
+  $("collection").hidden = !open;
+  $("home").setAttribute("aria-current", open ? "false" : "page");
+  $("library").setAttribute("aria-current", open ? "page" : "false");
+  if (!open) {
+    loadId++;
+    board?.redrawAll();
+    if (state) renderTree(state);
+  }
+}
+$("home").onclick = () => showCollection(false);
+function renderEntries() {
+  const panel = $("entries");
+  panel.replaceChildren();
+  if (!collection) return;
+  const query = $("query").value.trim().toLowerCase();
+  for (const key of ["games", "positions", "legacy"]) {
+    $(key).setAttribute("aria-pressed", category === key);
+    $(key).textContent =
+      { games: "Мои партии", positions: "Позиции", legacy: "Автокопии" }[key] +
+      " · " +
+      collection[key].length;
+  }
+  $("folder").hidden = category === "legacy";
+  $("legacy").hidden = !collection.legacy.length;
+  for (const entry of collection[category]) {
+    if (!entry.name.toLowerCase().includes(query)) continue;
+    const row = button("", async () => {
+      const ok = entry.id
+        ? await change("open", { entry })
+        : await change("restore", { item: entry.item });
+      if (ok) showCollection(false);
+    });
+    const name = document.createElement("b"),
+      detail = document.createElement("small");
+    name.textContent = entry.name;
+    detail.textContent = entry.date
+      ? new Date(entry.date).toLocaleString("ru", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "Из прежней версии";
+    row.append(name, detail);
+    panel.append(row);
+  }
+  if (!panel.children.length) {
+    const p = document.createElement("p");
+    p.textContent = query
+      ? "По этому запросу ничего не найдено."
+      : category === "games"
+        ? "Пока нет партий. На доске нажми «Сохранить партию»."
+        : "Пока нет позиций. На доске нажми «Сохранить позицию».";
+    panel.append(p);
+  }
+}
+for (const key of ["games", "positions", "legacy"])
+  $(key).onclick = () => {
+    category = key;
+    $("query").value = "";
+    renderEntries();
+  };
+$("query").oninput = renderEntries;
+$("folder").onclick = async () => {
+  try {
+    await window.mentor.openFolder(category);
+  } catch {
+    toast("Не удалось открыть папку");
   }
 };
-$("library").onclick = () => {
-  modal(
-    "Мои партии",
-    "<p>Локальные варианты. При разветвлении предыдущая линия сохраняется автоматически.</p>",
-  );
-  for (const item of library())
-    $("body").append(
-      button(item.name, async () => {
-        const game = new Chess(item.start);
-        for (const move of item.moves) game.move(move);
-        dialog.close();
-        await change("import", { pgn: game.pgn() });
-        if (state.index !== item.index) go(item.index);
-      }),
-    );
+$("library").onclick = async () => {
+  const id = ++loadId;
+  showCollection(true);
+  collection = null;
+  $("entries").textContent = "Загрузка…";
+  $("query").value = "";
+  try {
+    const data = await window.mentor.list();
+    if (id !== loadId) return;
+    data.legacy = [];
+    for (const item of oldGames()) {
+      const key =
+        !item.nodes && item.name.startsWith("Авто · ") ? "legacy" : "games";
+      data[key].push({ item, name: item.name });
+    }
+    collection = data;
+    renderEntries();
+  } catch {
+    $("entries").textContent =
+      "Не удалось прочитать библиотеку. Проверь доступ к папке.";
+  }
 };
 $("input").onclick = async () => {
   if (
@@ -307,13 +657,18 @@ async function copy(text) {
     toast("Браузер запретил копирование");
   }
 }
-$("copy").onclick = () => copy(state.pgn + "\nFEN: " + state.fen);
+$("copy").onclick = () =>
+  copy(
+    (state.last ? "Последний ход: " + state.last + "\n" : "") +
+      "FEN: " +
+      state.fen,
+  );
 $("output").onclick = () => {
   modal(
     "Экспорт текущей позиции",
     "<p>FEN</p><input readonly><p>PGN до выбранного хода</p><textarea readonly></textarea>",
   );
-  document.querySelector("input").value = state.fen;
+  $("body").querySelector("input").value = state.fen;
   document.querySelector("textarea").value = state.pgn;
   $("body").append(
     button("Скопировать FEN", () => copy(state.fen)),
@@ -329,7 +684,12 @@ $("output").onclick = () => {
   );
 };
 document.addEventListener("keydown", (e) => {
-  if (dialog.open || !state || e.ctrlKey || e.metaKey) return;
+  if (dialog.open) return;
+  if (!$("collection").hidden) {
+    if (e.key === "Escape") showCollection(false);
+    return;
+  }
+  if (!state || e.ctrlKey || e.metaKey) return;
   const id = {
     ArrowLeft: "prev",
     ArrowRight: "next",
@@ -344,6 +704,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.mentor?.onAction((action, text) => {
   if (dialog.open || busy || !state) return toast("Заверши текущее действие");
+  if (!$("collection").hidden && action !== "library") showCollection(false);
   if (action === "importFile") {
     change(
       "import",

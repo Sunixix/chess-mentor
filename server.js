@@ -7,7 +7,7 @@ import {
   existsSync,
 } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Chess } from "chess.js";
+import { createCore } from "./board-core.js";
 import { analyse } from "./engine.js";
 import { randomUUID } from "node:crypto";
 
@@ -57,103 +57,15 @@ function asset(path) {
 export function createBoard(dir) {
   mkdirSync(dir, { recursive: true });
   const file = dir + "/board.json";
-  let state = existsSync(file)
-    ? JSON.parse(readFileSync(file))
-    : {
-        start: new Chess().fen(),
-        moves: [],
-        index: 0,
-        version: randomUUID(),
-        marks: [],
-      };
-  function replay(s) {
-    const game = new Chess(s.start);
-    for (const san of s.moves.slice(0, s.index)) game.move(san);
-    return game;
-  }
-  let cached;
-  function snapshot(s) {
-    if (cached?.version === s.version) return cached;
-    const game = replay(s),
-      hist = game.history({ verbose: true });
-    return (cached = {
-      ...s,
-      fen: game.fen(),
-      last: hist.at(-1)?.san,
-      before: hist.at(-1)?.before,
-      pgn: game.pgn(),
-      turn: game.turn(),
-      over: game.isGameOver(),
-    });
-  }
-  function save(next) {
-    const s = { ...next, version: randomUUID() };
-    writeFileSync(file + ".tmp", JSON.stringify(s));
-    renameSync(file + ".tmp", file);
-    state = s;
-  }
-  function change(b) {
-    if (b.version !== state.version)
-      throw Error("Позиция уже изменилась. Повтори ход.");
-    const game = replay(state);
-    let { start, moves, index } = state,
-      marks = [];
-    switch (b.type) {
-      case "move": {
-        if (game.isGameOver()) throw Error("Партия завершена");
-        const san = game.move(b.move).san;
-        if (moves[index] !== san) moves = [...moves.slice(0, index), san];
-        index++;
-        break;
-      }
-      case "go":
-        if (!Number.isInteger(b.index) || b.index < 0 || b.index > moves.length)
-          throw Error("Нет такого хода");
-        index = b.index;
-        break;
-      case "import": {
-        const g = new Chess();
-        if (b.fen) g.load(b.fen);
-        if (b.pgn) g.loadPgn(b.pgn);
-        moves = g.history();
-        index = moves.length;
-        start = g.history({ verbose: true })[0]?.before || g.fen();
-        break;
-      }
-      case "mark":
-        marks = b.marks.map(({ orig, dest, brush }) => {
-          if (
-            !/^[a-h][1-8]$/.test(orig) ||
-            (dest && !/^[a-h][1-8]$/.test(dest)) ||
-            !["green", "red", "blue", "yellow"].includes(brush)
-          )
-            throw Error("Некорректная стрелка");
-          return { orig, dest, brush };
-        });
-        break;
-      default:
-        throw Error("Неизвестная команда");
-    }
-    save({ start, moves, index, marks });
-  }
-
-  const commands = ["/state", "/analysis", "/change"];
-  async function dispatch(path, method, raw, signal) {
-    if (path === "/state" && method === "GET") return snapshot(state);
-    if (method !== "POST" || !["/analysis", "/change"].includes(path))
-      throw Error("Нет такой команды");
-    if (raw.length > 200000) throw Error("Слишком большой файл");
-    const b = JSON.parse(raw);
-    if (path === "/change") {
-      change(b);
-      return snapshot(state);
-    }
-    const current = snapshot(state);
-    if (b.version !== state.version) throw Error("Позиция изменилась");
-    const fen = (b.previous && current.before) || current.fen;
-    if (signal?.aborted) throw Error("Cancelled");
-    return { fen, lines: await analyse(fen, b.deep ? 17 : 13, signal) };
-  }
+  const { commands, dispatch, current, restore } = createCore(
+    existsSync(file) ? JSON.parse(readFileSync(file)) : null,
+    (s) => {
+      writeFileSync(file + ".tmp", JSON.stringify(s));
+      renameSync(file + ".tmp", file);
+    },
+    analyse,
+    randomUUID,
+  );
   async function renderer(request) {
     const url = new URL(request.url);
     if (url.origin !== base) return new Response(null, { status: 403 });
@@ -202,5 +114,5 @@ export function createBoard(dir) {
       send(400, { error: e.message });
     }
   });
-  return { server, renderer, current: () => snapshot(state) };
+  return { server, renderer, current, restore };
 }

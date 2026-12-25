@@ -1,3 +1,4 @@
+import { parseLine } from "./uci.js";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
@@ -43,26 +44,7 @@ export function analyse(fen, depth = 14, signal) {
             "\n",
         );
       if (line.startsWith("bestmove")) done();
-      const match = line.match(
-        /depth (\d+).* multipv (\d+) score (cp|mate) (-?\d+).* pv (.+)/,
-      );
-      if (!match) return;
-      const [, d, i, unit, value, pv] = match;
-      const board = new Chess(fen),
-        moves = [];
-      for (const uci of pv.trim().split(" ").slice(0, 8)) {
-        try {
-          moves.push(board.move(uci).san);
-        } catch {
-          break;
-        }
-      }
-      lines[i - 1] = {
-        depth: +d,
-        unit,
-        whiteScore: Number(value) * (game.turn() === "w" ? 1 : -1),
-        moves,
-      };
+      parseLine(line, fen, game, lines);
     });
     child.stdin.write("uci\n");
   });

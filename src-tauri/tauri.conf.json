@@ -1,0 +1,33 @@
+{
+  "productName": "Chess Mentor Tauri",
+  "identifier": "io.github.sunixix.chessmentor.tauri",
+  "build": {
+    "frontendDist": "../dist/webview",
+    "beforeBuildCommand": "node scripts/prepare-tauri.js"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Chess Mentor · Анализ",
+        "width": 1250,
+        "height": 910,
+        "minWidth": 450,
+        "minHeight": 560,
+        "useHttpsScheme": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "resources": {
+      "../dist/notices/": "notices/"
+    },
+    "publisher": "Sunixix"
+  }
+}

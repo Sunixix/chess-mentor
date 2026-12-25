@@ -13,19 +13,52 @@
   <body>
     <header>
       <nav>
-        <strong><i data-i="chess-knight"></i>Chess Mentor</strong
-        ><span id="online">Локальная доска</span
-        ><button id="library"><i data-i="book-marked"></i>Мои партии</button
-        ><button id="new" class="accent">
-          <i data-i="plus"></i>Новая партия
-        </button>
+        <strong><i data-i="chess-knight"></i>Chess Mentor</strong>
+        <div class="tabs">
+          <button id="home" aria-current="page">Доска</button>
+          <button id="library"><i data-i="library"></i>Библиотека</button>
+        </div>
+        <div id="actions">
+          <button id="save" class="accent">
+            <i data-i="save"></i>Сохранить партию
+          </button>
+          <button id="save-position">
+            <i data-i="bookmark"></i>Сохранить позицию
+          </button>
+          <button id="new"><i data-i="plus"></i>Новая партия</button>
+        </div>
       </nav>
     </header>
-    <main>
+    <main id="collection" hidden>
+      <div class="bar">
+        <h1>Библиотека</h1>
+        <button id="folder"><i data-i="folder-open"></i>Открыть папку</button>
+      </div>
+      <div class="tabs">
+        <button id="games">Мои партии</button>
+        <button id="positions">Позиции</button>
+        <button id="legacy" hidden>Автокопии</button>
+      </div>
+      <input
+        id="query"
+        type="search"
+        aria-label="Поиск по названию"
+        placeholder="Поиск по названию"
+      />
+      <div id="entries"></div>
+    </main>
+    <main id="workspace">
       <section>
         <div class="bar">
           <b id="status"></b>
           <div>
+            <button
+              id="meter-toggle"
+              aria-pressed="false"
+              title="Шкала оценки позиции слева"
+            >
+              <i data-i="chart-no-axes-column"></i>Шкала
+            </button>
             <button id="clear" title="Убрать стрелки">
               <i data-i="eraser"></i></button
             ><button id="flip" title="Перевернуть доску (F)">
@@ -33,7 +66,10 @@
             </button>
           </div>
         </div>
-        <div id="board"></div>
+        <div id="stage">
+          <div id="meter" hidden><span id="fill"></span><b id="score"></b></div>
+          <div id="board"></div>
+        </div>
         <div class="under">
           <span>← → &nbsp; По ходам</span><span>F &nbsp; Перевернуть</span
           ><span>ПКМ &nbsp; Стрелки</span>
@@ -42,7 +78,7 @@
       <aside>
         <article id="engine">
           <div class="bar">
-            <b><i data-i="cpu"></i>Stockfish 17.1</b
+            <b><i data-i="cpu"></i>Stockfish Lite</b
             ><button
               role="switch"
               aria-label="Анализ"
@@ -50,16 +86,23 @@
               id="toggle"
             ></button>
           </div>
+          <div id="review" hidden></div>
           <div id="lines">
             Включи анализ, чтобы увидеть оценку и три продолжения.
           </div>
         </article>
+        <button id="book" title="Открыть справочник дебютов">
+          <i data-i="book-open"></i>
+          <span
+            ><small id="book-status">Дебюты</small
+            ><span id="book-title">Справочник дебютов</span></span
+          >
+          <i data-i="chevron-right"></i>
+        </button>
         <article id="history">
           <div class="bar">
-            <b><i data-i="list-ordered"></i>Ходы</b
-            ><button id="save" title="Сохранить вариант">
-              <i data-i="bookmark-plus"></i>Сохранить
-            </button>
+            <b><i data-i="list-ordered"></i>Варианты</b
+            ><span id="online">Локальная доска</span>
           </div>
           <div id="moves"></div>
           <div id="controls">
@@ -79,8 +122,8 @@
           ><button id="output"><i data-i="share"></i>Экспорт</button>
         </div>
         <article id="coach">
-          <b><i data-i="messages-square"></i>Разбор с Codex</b>
-          <p>Сделай ход и спроси в чате «А если так?»</p>
+          <b><i data-i="messages-square"></i>Разбор с ИИ</b>
+          <p>Подключи чат через меню MCP или скопируй позицию.</p>
           <button id="copy"><i data-i="copy"></i>Скопировать позицию</button>
         </article>
       </aside>

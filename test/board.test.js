@@ -1,3 +1,4 @@
+import { review } from "../public/evaluation.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createBoard, base } from "../server.js";
@@ -60,7 +61,30 @@ test("Local board, engine and MCP", async (t) => {
   assert.equal(s.last, "e4");
   assert.equal(s.currentLines.length, 3);
   assert.equal(s.previousLines.length, 3);
-  console.log("After e4", s.currentLines[0]);
+  assert.equal(s.opening.eco, "D20");
+  const book = await call("get_opening");
+  assert.equal(book.opening.exact, true);
+  assert.match(book.opening.name, /Saduleto/);
+  assert.equal(book.version, s.version);
+  const theory = await call("get_book_moves", {
+    version: s.version,
+    limit: 20,
+  });
+  assert.ok(
+    theory.moves.some((m) => m.move === "e5" && m.name.includes("McDonnell")),
+  );
+  assert.ok(!("pgn" in theory) && !("nodes" in theory));
+  const preview = await call("get_book_moves", { line: ["e5"], limit: 1 });
+  assert.equal(preview.moves.length, 1);
+  assert.equal(preview.version, s.version);
+  await assert.rejects(call("get_book_moves", { version: old }));
+  await assert.rejects(call("get_book_moves", { line: ["e4"] }));
+  const search = await call("search_openings", { query: "Найдорф", limit: 1 });
+  assert.equal(search.results[0].eco, "B90");
+  assert.equal(
+    (await call("get_position", { analysis: false })).version,
+    s.version,
+  );
   s = await call("navigate", { version: s.version, index: 4 });
   assert.equal(s.last, "dxc4");
   s = await call("annotate", {
@@ -69,6 +93,65 @@ test("Local board, engine and MCP", async (t) => {
   });
   assert.equal(s.marks.length, 1);
   s = await call("make_move", { version: s.version, move: "Nc3" });
+  for (const key of ["nodes", "path", "moves", "pgn"])
+    assert.equal(key in s, false);
+  s = await call("get_position", { analysis: false, history: true });
+  assert.match(s.pgn, /Nc3/);
   assert.deepEqual(s.moves, ["d4", "d5", "c4", "dxc4", "Nc3"]);
   assert.equal(s.marks.length, 0);
+});
+
+test("Variations persist and replay without duplicate nodes", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mentor-tree-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let board = createBoard(dir);
+  const change = async (type, params = {}) => {
+    const response = await board.renderer(
+      new Request(base + "/change", {
+        method: "POST",
+        body: JSON.stringify({
+          type,
+          version: board.current().version,
+          ...params,
+        }),
+      }),
+    );
+    const result = await response.json();
+    assert.equal(response.status, 200, result.error);
+    return result;
+  };
+  await change("import", { pgn: "1. e4 e5 2. Nf3" });
+  await change("go", { index: 1 });
+  await change("move", { move: "c5" });
+  const item = await change("move", { move: "Nc3" });
+  board = createBoard(dir);
+  assert.deepEqual(board.current().moves, ["e4", "c5", "Nc3"]);
+  await change("go", { index: 1 });
+  let s = await change("move", { move: "e5" });
+  assert.equal(s.nodes.length, 6);
+  assert.deepEqual(s.moves, ["e4", "e5", "Nf3"]);
+  await change("import");
+  await change("restore", { item });
+  s = await change("select", { node: 2 });
+  assert.equal(s.index, 2);
+  assert.equal(s.moves[2], "Nf3");
+  assert.equal((await change("select", { node: 5 })).last, "Nc3");
+  assert.equal(
+    (
+      await change("restore", {
+        item: { start: s.start, index: 1, moves: ["d4", "d5"] },
+      })
+    ).last,
+    "d4",
+  );
+});
+test("Move verdicts use the mover's perspective", () => {
+  const cp = (whiteScore) => ({ whiteScore, unit: "cp", moves: ["e4"] });
+  assert.equal(review(cp(10), cp(-200), "d4", "b").level, "bad");
+  assert.equal(review(cp(-10), cp(55), "d5", "w").level, "warn");
+  assert.equal(review(cp(-10), cp(-200), "d5", "w").level, "good");
+  assert.match(
+    review(cp(20), { unit: "mate", whiteScore: 2 }, "f6", "w").text,
+    /Допущен мат/,
+  );
 });
